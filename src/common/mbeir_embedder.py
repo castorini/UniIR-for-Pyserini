@@ -51,7 +51,7 @@ def generate_embeds_and_ids_for_dataset_with_gather(model, data_loader, device, 
                     batch[key][k] = v.to(device)
         # Enable autocast to FP16
         with autocast(enabled=use_fp16):
-            embeddings_batched, ids_list_batched = model(batch, encode_mbeir_batch=True)
+            embeddings_batched, ids_list_batched = model(batch)
 
         embedding_tensors.append(embeddings_batched.half())  # We only save FP16 embeddings to save space.
         id_list.extend(ids_list_batched)
@@ -137,7 +137,7 @@ def generate_embeds_and_ids_for_dataset_with_tmp_files(
 
         # Enable autocast to FP16
         with autocast(enabled=use_fp16):
-            embeddings_batched, hashed_ids_list_batched = model(batch, encode_mbeir_batch=True)
+            embeddings_batched, hashed_ids_list_batched = model(batch)
 
         embedding_tensors.append(embeddings_batched)
         hashed_id_list.extend(hashed_ids_list_batched)

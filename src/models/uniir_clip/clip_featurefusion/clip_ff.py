@@ -9,8 +9,6 @@ from dataclasses import dataclass
 # Import from third library
 import torch
 from torch import nn
-import torch.nn.functional as F
-import torch.distributed.nn
 
 from transformers.models.t5.modeling_t5 import T5Block, T5Stack
 
@@ -67,14 +65,12 @@ class CLIPFeatureFusion(nn.Module):
         self,
         model_name="ViT-B/32",
         device="cuda",
-        config=None,
     ):
         super().__init__()
 
         # Untrained weights: the caller must load a UniIR checkpoint
         self.clip_model, self.img_preprocess_fn = build_clip(model_name, device)
         self.tokenizer = clip.tokenize
-        self.loss_function = nn.CrossEntropyLoss()
 
         # T5 layers for feature fusion
         if model_name == "ViT-B/32":
@@ -96,13 +92,7 @@ class CLIPFeatureFusion(nn.Module):
         else:
             raise NotImplementedError("Only ViT-B/32 and ViT-L/14 are supported.")
 
-        if config is not None:
-            self.gather_embeddings = config.model.gather_embeddings
-            self.in_batch_neg_num = config.data_config.in_batch_neg_num
-        else:
-            self.gather_embeddings = None
-            self.in_batch_neg_num = None
-        # to avoid unused parameters warning when doing distributed training
+        # not used by this model, and not in the UniIR checkpoint
         del self.clip_model.text_projection
         state_dict = self.clip_model.visual.state_dict()
         self.clip_model.visual = self.get_vision_transformer(model_name=model_name)
@@ -190,95 +180,8 @@ class CLIPFeatureFusion(nn.Module):
         multimodal_emb = mean_pooling(transformer_output.last_hidden_state)
         return multimodal_emb  # shape: [batch_size, embed_dim]
 
-    def get_logit_scale(self):
-        return self.clip_model.logit_scale.exp()
-
-    def compute_inbatch_contrastive_loss(self, batch):
-        """Compute the in-batch contrastive loss
-
-        Args:
-            batch (dict): batch dictionary consists of "txt_batch", "image_batch",
-            "txt_mask_batch", "image_mask_batch", "index_mapping"
-
-        Returns:
-            outputs (dict): dictionary of loss and accuracy
-        """
-        txt_batched = batch["txt_batched"]
-        image_batched = batch["image_batched"]
-        txt_mask_batched = batch["txt_mask_batched"]
-        image_mask_batched = batch["image_mask_batched"]
-        index_mapping = batch["index_mapping"]
-        enable_hard_neg = "neg_cand_list" in index_mapping
-
-        # Compute embeddings
-        embeddings = self.encode_multimodal_input(txt_batched, image_batched, txt_mask_batched, image_mask_batched)
-
-        # Extract embeddings
-        q_embeds = embeddings[torch.tensor(index_mapping["query"]).flatten()]  # shape: [bs, embed_dim]
-        p_embeds = embeddings[torch.tensor(index_mapping["pos_cand"]).flatten()]  # shape: [bs, embed_dim]
-        n_embeds = None
-        if enable_hard_neg:
-            n_embeds = embeddings[torch.tensor(index_mapping["neg_cand_list"])]  # [bs, neg_num, embed_dim]
-        bs = q_embeds.size(0)
-
-        # Normalized features
-        q_embeds = F.normalize(q_embeds, dim=-1)
-        p_embeds = F.normalize(p_embeds, dim=-1)
-
-        logit_scale = self.get_logit_scale()
-
-        # We gather tensors from all gpus
-        if self.gather_embeddings:
-            all_p_embeds = torch.cat(torch.distributed.nn.all_gather(p_embeds), dim=0)  # [bs * num_gpus, embed_dim]
-
-        if enable_hard_neg:
-            # Normalize the negative embeddings
-            n_embeds = F.normalize(n_embeds, dim=-1)
-
-            # Number of in-batch positives to add as negatives
-            in_batch_neg_num = min(bs - 1, self.in_batch_neg_num)
-
-            # Augment neg_cand_embeddings with a subset of in-batch positive candidates from other queries
-            mask = torch.eye(bs).to(n_embeds.device) == 0
-            in_batch_negs = p_embeds.unsqueeze(1).expand(-1, bs, -1)[mask].reshape(bs, bs - 1, -1)
-            in_batch_negs = in_batch_negs[:, :in_batch_neg_num, :]
-            aug_n_embeds = torch.cat([n_embeds, in_batch_negs], dim=1)  # [bs, neg_num + in_batch_neg_num, embed_dim]
-
-            # Compute similarity scores for positives and negatives
-            pos_scores = (q_embeds * p_embeds).sum(-1) * logit_scale  # [bs]
-            neg_scores = (q_embeds.unsqueeze(1) * aug_n_embeds).sum(-1) * logit_scale  # [bs, neg_num +in_batch_neg_num]
-            logit_matrix = torch.cat([pos_scores.unsqueeze(-1), neg_scores], 1)  # [bs, neg_num + in_batch_neg_num + 1]
-
-            # Compute log softmax over the matrix
-            lsm = F.log_softmax(logit_matrix, dim=1)
-
-            # The NNL loss for the positive candidate
-            loss = torch.mean(-1.0 * lsm[:, 0])
-
-            # Compute accuracy by checking which instances have the positive candidate as the most similar one
-            _max_score, max_idxs = torch.max(logit_matrix, 1)
-            accuracy = (max_idxs == 0).sum() / bs
-        else:
-            if self.gather_embeddings:
-                score = torch.matmul(q_embeds, all_p_embeds.t()) * logit_scale  # [bs, bs * num_gpus]
-                gpu_id = torch.distributed.get_rank()
-                sim_targets = (gpu_id * bs + torch.arange(bs)).to(score.device)  # [bs]
-            else:
-                score = torch.matmul(q_embeds, p_embeds.t()) * logit_scale  # [bs, bs]
-                sim_targets = torch.arange(bs).to(score.device)  # [bs]
-
-            # compute loss
-            loss = self.loss_function(score, sim_targets)
-            _max_score, max_idxs = torch.max(score, 1)
-            accuracy = (max_idxs == sim_targets).sum() / bs
-
-        outputs = {"loss": loss, "accuracy": accuracy}
-        return outputs
-
-    def forward(self, batch, encode_mbeir_batch=False):
-        if encode_mbeir_batch:
-            return self.encode_mbeir_batch(batch)
-        return self.compute_inbatch_contrastive_loss(batch)
+    def forward(self, batch):
+        return self.encode_mbeir_batch(batch)
 
     def encode_mbeir_batch(self, batch):
         # Get hashed id_list

@@ -1,6 +1,5 @@
 """Build OpenAI CLIP architectures without loading OpenAI's TorchScript checkpoints."""
 
-import torch
 from clip.clip import _transform
 from clip.model import CLIP, convert_weights
 

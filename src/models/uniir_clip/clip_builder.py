@@ -1,7 +1,15 @@
-"""Build OpenAI CLIP architectures without loading OpenAI's TorchScript checkpoints."""
+"""Replacement for clip.load(), which needs torch.jit.load() and so fails on PyTorch 2.16."""
 
 from clip.clip import _transform
 from clip.model import CLIP, convert_weights
+from huggingface_hub import hf_hub_download
+from safetensors.torch import load_file
+
+# OpenAI's weights, converted from TorchScript to safetensors
+_OPENAI_WEIGHTS = {
+    "ViT-B/32": "timm/vit_base_patch32_clip_224.openai",
+    "ViT-L/14": "timm/vit_large_patch14_clip_224.openai",
+}
 
 _CLIP_CONFIGS = {
     "ViT-B/32": dict(
@@ -32,11 +40,7 @@ _CLIP_CONFIGS = {
 
 
 def build_clip(model_name, device):
-    """Return what clip.load(model_name, device, jit=False) returns, but with untrained weights.
-
-    For callers that load a full checkpoint afterwards. clip.load() needs torch.jit.load(),
-    which was removed in PyTorch 2.16.
-    """
+    """Return the same model and preprocessing as clip.load(), but with untrained weights."""
     if model_name not in _CLIP_CONFIGS:
         raise ValueError(f"Unsupported CLIP model: {model_name}; supported models = {list(_CLIP_CONFIGS)}")
 
@@ -48,3 +52,12 @@ def build_clip(model_name, device):
     if str(device) == "cpu":
         model.float()
     return model, _transform(model.visual.input_resolution)
+
+
+def load_openai_weights(clip_model, model_name, download_root=None):
+    """Load OpenAI's pretrained weights into a model from build_clip()."""
+    path = hf_hub_download(_OPENAI_WEIGHTS[model_name], "open_clip_model.safetensors", cache_dir=download_root)
+    state_dict = load_file(path)
+    if not hasattr(clip_model, "text_projection"):  # CLIPFeatureFusion removes it
+        del state_dict["text_projection"]
+    clip_model.load_state_dict(state_dict)

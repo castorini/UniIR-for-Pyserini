@@ -17,19 +17,12 @@ class CLIPScoreFusion(nn.Module):
         self,
         model_name="ViT-B/32",
         device="cuda",
-        jit=False,
-        download_root=None,
         config=None,
-        pretrained=True,
     ):
         super().__init__()
 
-        if pretrained:
-            # Load pre-trained CLIP model
-            self.clip_model, self.img_preprocess_fn = clip.load(model_name, device, jit, download_root=download_root)
-        else:
-            # The caller loads a full checkpoint, so OpenAI's weights are not needed
-            self.clip_model, self.img_preprocess_fn = build_clip(model_name, device)
+        # Untrained weights: the caller must load a UniIR checkpoint
+        self.clip_model, self.img_preprocess_fn = build_clip(model_name, device)
         self.tokenizer = clip.tokenize
         self.loss_function = nn.CrossEntropyLoss()
         if config is not None:

@@ -7,11 +7,13 @@ dependencies:
   - python=3.9
   - pip
   - pip:
+      - python-dotenv
       - pycocoevalcap
       - omegaconf
       - numpy
       - torch
       - torchvision
+      - wandb
       - ftfy
       - tqdm
       - regex

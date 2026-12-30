@@ -69,8 +69,12 @@ def build_model_from_config(config):
 
         # initialize CLIPScoreFusion model
         model_config = config.model
+        uniir_dir = config.uniir_dir
+        download_root = os.path.join(uniir_dir, model_config.pretrained_clip_model_dir)
+        print(f"Downloading CLIP model to {download_root}...")
         model = CLIPScoreFusion(
             model_name=model_config.clip_vision_model_name,
+            download_root=download_root,
         )
         model.float()
         # The origial CLIP was in fp16 so we need to convert it to fp32
@@ -87,8 +91,12 @@ def build_model_from_config(config):
 
         # initialize CLIPFeatureFusion model
         model_config = config.model
+        uniir_dir = config.uniir_dir
+        download_root = os.path.join(uniir_dir, model_config.pretrained_clip_model_dir)
+        print(f"Downloading CLIP model to {download_root}...")
         model = CLIPFeatureFusion(
             model_name=model_config.clip_vision_model_name,
+            download_root=download_root,
         )
         model.float()
         # The origial CLIP was in fp16 so we need to convert it to fp32

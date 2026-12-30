@@ -94,6 +94,7 @@ model:
     size: "Base"
 
     clip_vision_model_name: "ViT-B/32"
+    pretrained_clip_model_dir: "checkpoint/CLIP/" # Relative to uniir_dir
 
     ckpt_config:
         ckpt_dir: "checkpoint/${experiment.path_suffix}" # Checkpoint will be saved to uniir_dir/checkpoint/experiment.path_suffix

@@ -90,6 +90,7 @@ model:
     ckpt_name: clip_sf_large.pth
   clip_vision_model_name: ViT-L/14
   name: CLIPScoreFusion
+  pretrained_clip_model_dir: checkpoint/CLIP/
   short_name: CLIP_SF
   size: Large
 seed: 2023

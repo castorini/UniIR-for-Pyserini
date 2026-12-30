@@ -71,7 +71,6 @@ class CLIPFeatureFusion(nn.Module):
     ):
         super().__init__()
 
-        # Untrained: the caller loads a UniIR checkpoint or OpenAI's weights
         self.clip_model, self.img_preprocess_fn = build_clip(model_name, device)
         self.tokenizer = clip.tokenize
         self.loss_function = nn.CrossEntropyLoss()

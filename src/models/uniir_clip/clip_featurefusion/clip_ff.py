@@ -16,6 +16,7 @@ from transformers.models.t5.modeling_t5 import T5Block, T5Stack
 
 import clip
 from clip.model import VisionTransformer
+from uniir_for_pyserini.models.uniir_clip.clip_builder import build_clip
 
 from transformers.models.t5 import T5Config
 
@@ -69,11 +70,16 @@ class CLIPFeatureFusion(nn.Module):
         jit=False,
         download_root=None,
         config=None,
+        pretrained=True,
     ):
         super().__init__()
 
-        # Load pre-trained CLIP model
-        self.clip_model, self.img_preprocess_fn = clip.load(model_name, device, jit, download_root=download_root)
+        if pretrained:
+            # Load pre-trained CLIP model
+            self.clip_model, self.img_preprocess_fn = clip.load(model_name, device, jit, download_root=download_root)
+        else:
+            # The caller loads a full checkpoint, so OpenAI's weights are not needed
+            self.clip_model, self.img_preprocess_fn = build_clip(model_name, device)
         self.tokenizer = clip.tokenize
         self.loss_function = nn.CrossEntropyLoss()
 

@@ -36,6 +36,7 @@ class UniIRBaseEncoder(ABC):
         if "clip" in model_name:
             config = config_data["clip"]["large"] if "large" in model_name else config_data["clip"]["base"]
             config["device"] = device
+            config["pretrained"] = False  # all weights come from the UniIR checkpoint below
         elif "blip" in model_name:
             config = config_data["blip"]["large"] if "large" in model_name else config_data["blip"]["base"]
             config_obj = SimpleNamespace(**config["config"])

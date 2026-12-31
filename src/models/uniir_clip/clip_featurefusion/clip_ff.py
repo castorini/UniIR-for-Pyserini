@@ -16,6 +16,7 @@ from transformers.models.t5.modeling_t5 import T5Block, T5Stack
 
 import clip
 from clip.model import VisionTransformer
+from uniir_for_pyserini.models.uniir_clip.clip_builder import build_clip
 
 from transformers.models.t5 import T5Config
 
@@ -66,14 +67,11 @@ class CLIPFeatureFusion(nn.Module):
         self,
         model_name="ViT-B/32",
         device="cuda",
-        jit=False,
-        download_root=None,
         config=None,
     ):
         super().__init__()
 
-        # Load pre-trained CLIP model
-        self.clip_model, self.img_preprocess_fn = clip.load(model_name, device, jit, download_root=download_root)
+        self.clip_model, self.img_preprocess_fn = build_clip(model_name, device)
         self.tokenizer = clip.tokenize
         self.loss_function = nn.CrossEntropyLoss()
 

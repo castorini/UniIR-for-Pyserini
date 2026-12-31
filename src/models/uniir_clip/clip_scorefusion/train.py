@@ -32,6 +32,7 @@ from data.mbeir_data_utils import (
 )
 from models.uniir_clip.engine import train_one_epoch, eval_engine
 from models.uniir_clip import utils
+from models.uniir_clip.clip_builder import load_openai_weights
 from clip_sf import CLIPScoreFusion
 
 # Set up logger
@@ -184,9 +185,9 @@ def main(config):
     logger.info(f"Downloading CLIP model to {pretrained_clip_model_dir}...")
     model = CLIPScoreFusion(
         model_name=model_config.clip_vision_model_name,
-        download_root=pretrained_clip_model_dir,
         config=config,
     )
+    load_openai_weights(model.clip_model, model_config.clip_vision_model_name, pretrained_clip_model_dir)
     model.float()  # The origial CLIP was in fp16 so we need to convert it to fp32
 
     # Set up optimizer, and scaler
